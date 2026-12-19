@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Psikososyal Dijital Kaynaklar Rehberi — İnteraktif Prezi Sunumu</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 45%, #132A46 0%, #091526 65%, #040B14 100%);
+      color: #F8FAFC;
+    }
+    a { text-decoration: none; color: inherit; }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+
+    #viewport { position: fixed; inset: 0; overflow: hidden; }
+    #world {
+      position: absolute; width: 4000px; height: 4000px; left: 0; top: 0;
+      transform-origin: 0 0;
+      transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .canvas-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        radial-gradient(rgba(45, 212, 191, 0.08) 1px, transparent 1px);
+      background-size: 90px 90px, 210px 210px;
+      background-position: 0 0, 45px 45px;
+    }
+
+    /* HUD */
+    .glass-hud {
+      background: rgba(9, 21, 38, 0.82);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .top-left {
+      position: fixed; top: 16px; left: 16px; z-index: 40;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .hud-btn {
+      padding: 8px 14px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 7px; transition: border-color 0.2s, color 0.2s;
+    }
+    .hud-btn:hover { border-color: rgba(45, 212, 191, 0.65); color: #fff; }
+    .top-right {
+      position: fixed; top: 16px; right: 16px; z-index: 40;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 380px;
+    }
+    #notesPanel {
+      border-radius: 16px; padding: 16px; font-size: 12px; line-height: 1.55;
+      color: #E2E8F0; box-shadow: 0 20px 45px rgba(0,0,0,0.45); width: 340px;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .note-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .note-badge {
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      padding: 3px 9px; border-radius: 999px;
+      background: rgba(20, 184, 166, 0.2); color: #5EEAD4; border: 1px solid rgba(45, 212, 191, 0.35);
+    }
+    #noteTitle { margin: 0 0 6px; font-size: 14px; font-weight: 800; color: #fff; }
+    #noteBody { margin: 0; color: #CBD5E1; }
+
+    /* Bottom Controls */
+    .bottom-nav {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 40;
+      border-radius: 16px; padding: 10px 16px; display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.45);
+    }
+    .nav-arrow {
+      width: 36px; height: 36px; border-radius: 10px; font-size: 16px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; transition: background 0.18s;
+    }
+    .nav-prev { background: rgba(255,255,255,0.1); color: #fff; }
+    .nav-prev:hover { background: rgba(45,212,191,0.3); }
+    .nav-next { background: #14B8A6; color: #042F2E; }
+    .nav-next:hover { background: #2DD4BF; }
+    #dots { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+    .dot-btn { border-radius: 999px; transition: all 0.28s ease; }
+
+    /* Orbital Nodes */
+    .orbit-node {
+      position: absolute; border-radius: 9999px;
+      transform: translate(-50%, -50%);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: box-shadow 0.4s ease;
+    }
+    .orbit-node:hover { box-shadow: 0 0 70px rgba(45, 212, 191, 0.35); }
+
+    .center-hub {
+      background: linear-gradient(135deg, rgba(19,78,74,0.92), rgba(15,23,42,0.96), rgba(8,51,68,0.96));
+      border: 2px solid rgba(45,212,191,0.65);
+      box-shadow: 0 0 90px rgba(20,184,166,0.32);
+    }
+    .node-teal { background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(4,47,46,0.96)); border: 2px solid rgba(45,212,191,0.65); box-shadow: 0 0 50px rgba(20,184,166,0.22); }
+    .node-sky { background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(8,47,73,0.96)); border: 2px solid rgba(56,189,248,0.65); box-shadow: 0 0 50px rgba(56,189,248,0.22); }
+    .node-amber { background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(69,26,3,0.96)); border: 2px solid rgba(251,191,36,0.65); box-shadow: 0 0 50px rgba(251,191,36,0.20); }
+    .node-violet { background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(46,16,101,0.96)); border: 2px solid rgba(167,139,250,0.65); box-shadow: 0 0 50px rgba(167,139,250,0.22); }
+    .node-rose { background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(76,5,25,0.96)); border: 2px solid rgba(251,113,133,0.65); box-shadow: 0 0 50px rgba(251,113,133,0.22); }
+
+    @keyframes pulseRing {
+      0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.45; }
+      50% { transform: translate(-50%, -50%) scale(1.06); opacity: 0.15; }
+    }
+    .pulse-ring {
+      position: absolute; left: 50%; top: 50%; border-radius: 9999px;
+      border: 1.5px solid rgba(45, 212, 191, 0.35); pointer-events: none;
+      animation: pulseRing 5s ease-in-out infinite;
+    }
+
+    /* Semantic Zoom Visibility */
+    .macro-view {
+      text-align: center; padding: 0 26px;
+      transition: opacity 0.45s ease, transform 0.55s ease;
+      opacity: 1; pointer-events: auto;
+    }
+    .detail-layer {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 46px; opacity: 0; pointer-events: none;
+      transform: scale(0.92);
+      transition: opacity 0.5s ease 0.25s, transform 0.55s ease 0.25s;
+    }
+    .orbit-node.is-active .macro-view { opacity: 0; pointer-events: none; transform: scale(1.18); }
+    .orbit-node.is-active .detail-layer { opacity: 1; pointer-events: auto; transform: scale(1); }
+    .orbit-node.is-deep .detail-layer > .detail-header,
+    .orbit-node.is-deep .detail-layer > .detail-cards { opacity: 0.14; pointer-events: none; transition: opacity 0.35s ease; }
+
+    .detail-header { text-align: center; margin-bottom: 12px; }
+    .detail-kicker { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+    .detail-title { margin: 3px 0 0; font-size: 20px; font-weight: 800; color: #fff; }
+    .detail-cards { width: 100%; max-width: 280px; font-size: 11px; margin-bottom: 52px; display: flex; flex-direction: column; gap: 6px; }
+    .detail-cards.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 292px; }
+    .d-item { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; padding: 6px 10px; }
+
+    /* Micro Core Node (Katman 2) */
+    .micro-node {
+      position: absolute; border-radius: 9999px; transform: translate(-50%, -50%);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: box-shadow 0.35s ease;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    .micro-node:hover { box-shadow: 0 0 36px rgba(251, 191, 36, 0.55); }
+    .micro-amber { background: linear-gradient(135deg, rgba(245,158,11,0.28), rgba(15,23,42,0.96)); border: 2px solid rgba(251,191,36,0.85); }
+    .micro-cyan { background: linear-gradient(135deg, rgba(6,182,212,0.28), rgba(15,23,42,0.96)); border: 2px solid rgba(34,211,238,0.85); }
+    .micro-teal { background: linear-gradient(135deg, rgba(20,184,166,0.28), rgba(15,23,42,0.96)); border: 2px solid rgba(45,212,191,0.85); }
+
+    .micro-macro { text-align: center; padding: 0 8px; transition: opacity 0.35s ease; opacity: 1; }
+    .sub-detail-layer {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 18px; text-align: center;
+      opacity: 0; pointer-events: none; transform: scale(0.88);
+      transition: opacity 0.45s ease 0.25s, transform 0.45s ease 0.25s;
+    }
+    .micro-node.is-active .micro-macro { opacity: 0; pointer-events: none; }
+    .micro-node.is-active .sub-detail-layer { opacity: 1; pointer-events: auto; transform: scale(1); }
+
+    .hub-pill {
+      display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+      color: #5EEAD4; background: rgba(20,184,166,0.16); border: 1px solid rgba(45,212,191,0.35);
+      padding: 4px 12px; border-radius: 999px; margin-bottom: 12px;
+    }
+    .hub-stats { margin-top: 16px; display: flex; justify-content: center; gap: 10px; font-size: 12px; font-weight: 700; }
+    .hub-stat { padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,0.1); }
+    .macro-icon { font-size: 46px; margin-bottom: 10px; line-height: 1; }
+    .macro-kicker { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; margin-bottom: 4px; }
+    .macro-title { margin: 0; font-size: 24px; font-weight: 800; color: #fff; line-height: 1.2; }
+    .macro-badge { display: inline-block; margin-top: 12px; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; }
+  </style>
+</head>
+<body>
+
+  <div class="top-left">
+    <button id="btnHome" class="glass-hud hud-btn" style="color:#5EEAD4;">
+      <span>◎</span><span>Büyük Resim (ESC)</span>
+    </button>
+    <a href="./Psikososyal_Dijital_Kaynak_Rehberi.html" class="glass-hud hud-btn" style="color:#E2E8F0;">
+      <span>🔎</span><span>395 Kaynaklık Web Rehberi</span>
+    </a>
+  </div>
+
+  <div class="top-right">
+    <button id="btnNotes" class="glass-hud hud-btn" style="color:#FCD34D;">
+      <span>🎙️</span><span>Konuşmacı Notları</span>
+    </button>
+    <div id="notesPanel" class="glass-hud">
+      <div class="note-head">
+        <span id="noteBadge" class="note-badge">Durak 1 / 13</span>
+        <button id="closeNotes" style="color:#94A3B8; font-weight:700;">✕</button>
+      </div>
+      <h4 id="noteTitle"></h4>
+      <p id="noteBody"></p>
+    </div>
+  </div>
+
+  <div id="viewport">
+    <div id="world">
+      <div class="canvas-bg"></div>
+
+      <svg width="4000" height="4000" style="position:absolute; inset:0; pointer-events:none;" viewBox="0 0 4000 4000">
+        <defs>
+          <radialGradient id="orbitGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#2DD4BF" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#2DD4BF" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle cx="2000" cy="2000" r="880" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="2" stroke-dasharray="10 14" />
+        <circle cx="2000" cy="2000" r="520" fill="url(#orbitGlow)" />
+        <line x1="2000" y1="2000" x2="2000" y2="1120" stroke="rgba(45,212,191,0.35)" stroke-width="2.5" />
+        <line x1="2000" y1="2000" x2="2837" y2="1728" stroke="rgba(56,189,248,0.35)" stroke-width="2.5" />
+        <line x1="2000" y1="2000" x2="2517" y2="2712" stroke="rgba(251,191,36,0.35)" stroke-width="2.5" />
+        <line x1="2000" y1="2000" x2="1483" y2="2712" stroke="rgba(167,139,250,0.35)" stroke-width="2.5" />
+        <line x1="2000" y1="2000" x2="1163" y2="1728" stroke="rgba(251,113,133,0.35)" stroke-width="2.5" />
+      </svg>
+
+      <!-- CENTER SUN -->
+      <div id="centerHub" onclick="goToStop(0)" style="left:2000px; top:2000px; width:470px; height:470px;" class="orbit-node center-hub">
+        <div class="pulse-ring" style="width:520px; height:520px;"></div>
+        <div style="padding:0 32px; text-align:center;">
+          <div class="hub-pill">İstanbul İl MEM • 2002 / 2026</div>
+          <h1 style="margin:0; font-size:30px; font-weight:800; line-height:1.18; color:#fff;">
+            Psikososyal Koruma, Önleme ve Krize Müdahale
+          </h1>
+          <p style="margin:10px 0 0; font-size:14px; color:#CCFBF1; font-weight:500;">
+            Güncel Dijital Kaynaklara Erişim Rehberi
+          </p>
+          <div class="hub-stats">
+            <span class="hub-stat" style="color:#FCD34D;">66 Sayfa</span>
+            <span class="hub-stat" style="color:#5EEAD4;">395 Kaynak</span>
+            <span class="hub-stat" style="color:#7DD3FC;">19 Bölüm</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- NODE 1 -->
+      <div id="node-1" onclick="goToStop(1)" style="left:2000px; top:1120px; width:430px; height:430px;" class="orbit-node node-teal">
+        <div class="macro-view">
+          <div class="macro-icon">🛡️</div>
+          <div class="macro-kicker" style="color:#5EEAD4;">01 • Kriz Müdahale</div>
+          <h2 class="macro-title">Afet &amp; Kriz Psikoeğitimi</h2>
+          <span class="macro-badge" style="background:rgba(20,184,166,0.2); color:#99F6E4; border:1px solid rgba(45,212,191,0.35);">11 Kriz Alanı • s. 7–20</span>
+        </div>
+        <div class="detail-layer">
+          <div class="detail-header">
+            <div class="detail-kicker" style="color:#5EEAD4;">Katman 1 • Psikososyal Destek</div>
+            <h3 class="detail-title">11 Temel Kriz Alanı</h3>
+          </div>
+          <div class="detail-cards grid2">
+            <div class="d-item">🌊 Sel, Deprem, Çığ, Yangın</div>
+            <div class="d-item">🕊️ Ölüm-Yas &amp; Göç</div>
+            <div class="d-item">🚨 Terör, İntihar, İstismar</div>
+            <div class="d-item">⛏️ Maden Kazası &amp; Salgın</div>
+          </div>
+          <div id="micro-1a" onclick="event.stopPropagation(); goToStop(2)" style="left:30%; top:76%; width:112px; height:112px;" class="micro-node micro-amber">
+            <div class="micro-macro">
+              <div style="font-size:18px;">🎓</div>
+              <div style="font-size:9px; font-weight:800; color:#FDE68A; line-height:1.2; margin-top:2px;">4 Kademe + Aile Modeli</div>
+            </div>
+            <div class="sub-detail-layer">
+              <div style="font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#FCD34D;">Derin Bakış</div>
+              <div style="font-size:9px; font-weight:800; color:#fff; margin-top:2px;">Bütüncül Kademe Seti</div>
+              <p style="font-size:6.5px; color:#E2E8F0; line-height:1.35; margin:4px 0 0;">Okul Öncesi, İlkokul, Ortaokul ve Lise modülleri; öğretmen, aile ve yetişkin broşürleriyle eşzamanlı uygulanır.</p>
+            </div>
+          </div>
+          <div id="micro-1b" onclick="event.stopPropagation(); goToStop(3)" style="left:70%; top:76%; width:112px; height:112px;" class="micro-node micro-cyan">
+            <div class="micro-macro">
+              <div style="font-size:18px;">🩺</div>
+              <div style="font-size:9px; font-weight:800; color:#A5F3FC; line-height:1.2; margin-top:2px;">PİY &amp; Çalışana Destek</div>
+            </div>
+            <div class="sub-detail-layer">
+              <div style="font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#67E8F9;">Derin Bakış</div>
+              <div style="font-size:9px; font-weight:800; color:#fff; margin-top:2px;">İlk Temas &amp; Öz Bakım</div>
+              <p style="font-size:6.5px; color:#E2E8F0; line-height:1.35; margin:4px 0 0;">Psikolojik İlk Yardım (s. 35) ve UNICEF destekli Çalışana Destek (s. 36) setleri sahadaki uzmanı da korur.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NODE 2 -->
+      <div id="node-2" onclick="goToStop(4)" style="left:2837px; top:1728px; width:430px; height:430px;" class="orbit-node node-sky">
+        <div class="macro-view">
+          <div class="macro-icon">🌱</div>
+          <div class="macro-kicker" style="color:#7DD3FC;">02 • Güçlendirme</div>
+          <h2 class="macro-title">Psikolojik Sağlamlık &amp; İyileşme</h2>
+          <span class="macro-badge" style="background:rgba(56,189,248,0.2); color:#BAE6FD; border:1px solid rgba(56,189,248,0.35);">Afiş • Hikâye • Oyun • s. 21–34</span>
+        </div>
+        <div class="detail-layer">
+          <div class="detail-header">
+            <div class="detail-kicker" style="color:#7DD3FC;">Katman 1 • Koruyucu Kalkan</div>
+            <h3 class="detail-title">Çoklu Materyal Ekosistemi</h3>
+          </div>
+          <div class="detail-cards">
+            <div class="d-item">📘 Kuramsal Kitap &amp; 4 Kademe Programı</div>
+            <div class="d-item">🖼️ Afişler, Broşürler &amp; Hazır Sunumlar</div>
+            <div class="d-item">🎲 Psikoeğitsel Etkinlikler &amp; Oyunlar</div>
+          </div>
+          <div id="micro-2a" onclick="event.stopPropagation(); goToStop(5)" style="left:50%; top:77%; width:116px; height:116px;" class="micro-node micro-amber">
+            <div class="micro-macro">
+              <div style="font-size:18px;">📖</div>
+              <div style="font-size:9px; font-weight:800; color:#FDE68A; line-height:1.2; margin-top:2px;">Hikâye &amp; Oyunla İyileşme</div>
+            </div>
+            <div class="sub-detail-layer">
+              <div style="font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#FCD34D;">Derin Bakış</div>
+              <div style="font-size:9px; font-weight:800; color:#fff; margin-top:2px;">Çocuğun Diliyle Destek</div>
+              <p style="font-size:6.5px; color:#E2E8F0; line-height:1.35; margin:4px 0 0;">Travmatik Yaşam Olayları Hikâye Kitapları (s. 28–31) ve Oyun Kitapları (s. 32), çocuklarda duygusal regülasyonu kolaylaştırır.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NODE 3 -->
+      <div id="node-3" onclick="goToStop(6)" style="left:2517px; top:2712px; width:430px; height:430px;" class="orbit-node node-amber">
+        <div class="macro-view">
+          <div class="macro-icon">🤝</div>
+          <div class="macro-kicker" style="color:#FCD34D;">03 • Güvenli Okul</div>
+          <h2 class="macro-title">Akran &amp; Siber Zorbalık</h2>
+          <span class="macro-badge" style="background:rgba(251,191,36,0.2); color:#FDE68A; border:1px solid rgba(251,191,36,0.35);">Önleme &amp; Farkındalık • s. 39–44</span>
+        </div>
+        <div class="detail-layer">
+          <div class="detail-header">
+            <div class="detail-kicker" style="color:#FCD34D;">Katman 1 • Güvenli İklim</div>
+            <h3 class="detail-title">Fiziksel &amp; Dijital Güvenlik</h3>
+          </div>
+          <div class="detail-cards">
+            <div class="d-item">🏫 Akran Zorbalığı Farkındalık Programları</div>
+            <div class="d-item">💛 Arkadaşlık İlişkileri Geliştirme Setleri</div>
+            <div class="d-item">💻 Siber Zorbalık Kuramsal Kitap &amp; Sunumlar</div>
+          </div>
+          <div id="micro-3a" onclick="event.stopPropagation(); goToStop(7)" style="left:50%; top:77%; width:116px; height:116px;" class="micro-node micro-teal">
+            <div class="micro-macro">
+              <div style="font-size:18px;">🔒</div>
+              <div style="font-size:9px; font-weight:800; color:#99F6E4; line-height:1.2; margin-top:2px;">Dijital Kalkan &amp; Sunumlar</div>
+            </div>
+            <div class="sub-detail-layer">
+              <div style="font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#5EEAD4;">Derin Bakış</div>
+              <div style="font-size:9px; font-weight:800; color:#fff; margin-top:2px;">Sınıfa Hazır Paket</div>
+              <p style="font-size:6.5px; color:#E2E8F0; line-height:1.35; margin:4px 0 0;">Öğrenci, öğretmen ve veli için ayrı sunumlar ve hikâye kitapları ile okul içi önleme çalışmaları hızla yürütülür.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NODE 4 -->
+      <div id="node-4" onclick="goToStop(8)" style="left:1483px; top:2712px; width:430px; height:430px;" class="orbit-node node-violet">
+        <div class="macro-view">
+          <div class="macro-icon">🧠</div>
+          <div class="macro-kicker" style="color:#C4B5FD;">04 • Gelişim</div>
+          <h2 class="macro-title">Sosyal Duygusal Beceriler &amp; Esenlik</h2>
+          <span class="macro-badge" style="background:rgba(167,139,250,0.2); color:#DDD6FE; border:1px solid rgba(167,139,250,0.35);">Uyum &amp; İyi Oluş • s. 45–55</span>
+        </div>
+        <div class="detail-layer">
+          <div class="detail-header">
+            <div class="detail-kicker" style="color:#C4B5FD;">Katman 1 • İyi Oluş</div>
+            <h3 class="detail-title">Gelişimsel &amp; Önleyici Destek</h3>
+          </div>
+          <div class="detail-cards">
+            <div class="d-item">🌟 Sosyal Duygusal Beceriler (s. 45–50)</div>
+            <div class="d-item">🌍 Sosyal Uyum Programları (s. 51)</div>
+            <div class="d-item">✨ Esenliği Güçlendirme (s. 52–55)</div>
+          </div>
+          <div id="micro-4a" onclick="event.stopPropagation(); goToStop(9)" style="left:50%; top:77%; width:116px; height:116px;" class="micro-node micro-amber">
+            <div class="micro-macro">
+              <div style="font-size:18px;">🔺</div>
+              <div style="font-size:9px; font-weight:800; color:#FDE68A; line-height:1.2; margin-top:2px;">Öğrenci-Öğretmen-Veli Üçgeni</div>
+            </div>
+            <div class="sub-detail-layer">
+              <div style="font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#FCD34D;">Derin Bakış</div>
+              <div style="font-size:9px; font-weight:800; color:#fff; margin-top:2px;">Üç Paydaşlı Model</div>
+              <p style="font-size:6.5px; color:#E2E8F0; line-height:1.35; margin:4px 0 0;">Her beceri alanında öğrenci, öğretmen ve veli için ayrı modüller sunularak okul-ev sürekliliği sağlanır.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NODE 5 -->
+      <div id="node-5" onclick="goToStop(10)" style="left:1163px; top:1728px; width:430px; height:430px;" class="orbit-node node-rose">
+        <div class="macro-view">
+          <div class="macro-icon">⚖️</div>
+          <div class="macro-kicker" style="color:#FDA4AF;">05 • Tedbir &amp; Mevzuat</div>
+          <h2 class="macro-title">Önleyici Hizmetler &amp; DTK</h2>
+          <span class="macro-badge" style="background:rgba(251,113,133,0.2); color:#FECDD3; border:1px solid rgba(251,113,133,0.35);">Devamsızlık • Bağımlılık • s. 56–65</span>
+        </div>
+        <div class="detail-layer">
+          <div class="detail-header">
+            <div class="detail-kicker" style="color:#FDA4AF;">Katman 1 • Kurumsal Çerçeve</div>
+            <h3 class="detail-title">Risk Önleme &amp; Hukuki Dayanak</h3>
+          </div>
+          <div class="detail-cards">
+            <div class="d-item">🏫 Okul Devamsızlığını Önleme (s. 56)</div>
+            <div class="d-item">🚫 Bağımlılıkla Mücadele Programları (s. 57)</div>
+            <div class="d-item">📜 DTK Modülleri &amp; Yasal Düzenlemeler (s. 58–65)</div>
+          </div>
+          <div id="micro-5a" onclick="event.stopPropagation(); goToStop(11)" style="left:50%; top:77%; width:116px; height:116px;" class="micro-node micro-amber">
+            <div class="micro-macro">
+              <div style="font-size:18px;">📚</div>
+              <div style="font-size:9px; font-weight:800; color:#FDE68A; line-height:1.2; margin-top:2px;">DTK Uygulama &amp; Mevzuat</div>
+            </div>
+            <div class="sub-detail-layer">
+              <div style="font-size:7px; font-weight:700; text-transform:uppercase; letter-spacing:0.1em; color:#FCD34D;">Derin Bakış</div>
+              <div style="font-size:9px; font-weight:800; color:#fff; margin-top:2px;">Güncel El Kitabı + Modüller</div>
+              <p style="font-size:6.5px; color:#E2E8F0; line-height:1.35; margin:4px 0 0;">5395 sayılı Çocuk Koruma Kanunu kapsamındaki güncel DTK El Kitabı, tematik modüller ve resmi mevzuat bağlantıları tek yerde.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="bottom-nav glass-hud">
+    <button id="btnPrev" class="nav-arrow nav-prev" title="Önceki (←)">←</button>
+    <div id="dots"></div>
+    <button id="btnNext" class="nav-arrow nav-next" title="Sonraki (→ veya Boşluk)">→</button>
+  </div>
+
+  <script>
+    const STOPS = [
+      { id: "macro-start", x: 2000, y: 1960, scale: 0.36, activeNode: null, activeMicro: null,
+        title: "Büyük Resim: Psikososyal Dijital Ekosistem",
+        note: "İstanbul İl Millî Eğitim Müdürlüğü tarafından hazırlanan 2002/2026 Güncel Dijital Kaynaklara Erişim Rehberi, 66 sayfa ve 395 dijital kaynağı 5 ana eksende birleştirir. İleri tuşuyla her eksenin içine optik olarak yakınlaşabilirsiniz." },
+      { id: "n1", x: 2000, y: 1120, scale: 1.55, activeNode: "node-1", activeMicro: null,
+        title: "01. Afet & Kriz Psikoeğitimi",
+        note: "Deprem, sel, yangın, çığ, yas, göç, terör, intihar, cinsel istismar, maden kazası ve salgın hastalık olmak üzere 11 kritik kriz alanındaki psikososyal destek ve psikoeğitim programlarını kapsar." },
+      { id: "n1a", x: 1914, y: 1232, scale: 4.5, activeNode: "node-1", activeMicro: "micro-1a",
+        title: "Derin Bakış: 4 Kademe + Aile Modeli",
+        note: "Her kriz başlığı; Okul Öncesi, İlkokul, Ortaokul ve Lise düzeylerine özgü psikoeğitim programlarının yanında Öğretmen, Aile ve Yetişkin broşürleriyle bütüncül bir müdahale sunar." },
+      { id: "n1b", x: 2086, y: 1232, scale: 4.5, activeNode: "node-1", activeMicro: "micro-1b",
+        title: "Derin Bakış: Psikolojik İlk Yardım & Çalışana Destek",
+        note: "Kriz anında ilk destek için PİY kılavuzları ve afet/acil durumlarda sahada görev yapan rehber öğretmen/psikolojik danışmanlar için UNICEF destekli Çalışana Destek dokümanları yer alır." },
+      { id: "n2", x: 2837, y: 1728, scale: 1.55, activeNode: "node-2", activeMicro: null,
+        title: "02. Psikolojik Sağlamlık & İyileşme",
+        note: "Kriz öncesi koruyucu kalkan oluşturan Psikolojik Sağlamlık serisi; kuramsal kitap, 4 kademe programı, afiş, broşür, hazır sunum ve psikoeğitsel etkinliklerle okullarda doğrudan uygulanabilir." },
+      { id: "n2a", x: 2837, y: 1844, scale: 4.5, activeNode: "node-2", activeMicro: "micro-2a",
+        title: "Derin Bakış: Hikâye & Oyunla İyileşme",
+        note: "Özellikle küçük yaş gruplarında travmatik yaşam olaylarını anlamlandırmak için hazırlanmış resimli hikâye kitapları (s. 28–31) ve Psikososyal Destek Oyunları Kitapları (s. 32) güçlü birer araçtır." },
+      { id: "n3", x: 2517, y: 2712, scale: 1.55, activeNode: "node-3", activeMicro: null,
+        title: "03. Akran & Siber Zorbalıkla Mücadele",
+        note: "Güvenli okul iklimi için Akran Zorbalığı Farkındalık ve Arkadaşlık İlişkileri Geliştirme programları ile Siber Zorbalık kuramsal kitabı ve afişleri bir arada sunulur." },
+      { id: "n3a", x: 2517, y: 2828, scale: 4.5, activeNode: "node-3", activeMicro: "micro-3a",
+        title: "Derin Bakış: Sınıfa Hazır Dijital Kalkan",
+        note: "Siber zorbalık ve akran zorbalığı sunumları, öğretmenlerin ve rehberlik servislerinin veli toplantıları ile sınıf rehberlik saatlerinde doğrudan kullanabileceği hazır paketler içerir." },
+      { id: "n4", x: 1483, y: 2712, scale: 1.55, activeNode: "node-4", activeMicro: null,
+        title: "04. Sosyal Duygusal Beceriler & Esenlik",
+        note: "Sosyal Duygusal Beceriler, Sosyal Uyum Programları ve Esenliği Güçlendirme başlıkları; önleyici rehberliğin temelini oluşturan uzun vadeli iyi oluş içeriklerini barındırır." },
+      { id: "n4a", x: 1483, y: 2828, scale: 4.5, activeNode: "node-4", activeMicro: "micro-4a",
+        title: "Derin Bakış: Öğrenci–Öğretmen–Veli Üçgeni",
+        note: "Bu bölümdeki kaynakların en güçlü yanı, aynı temanın öğrenci, öğretmen ve veli perspektifinden ayrı kitapçıklarla ele alınarak okul-aile iş birliğini somutlaştırmasıdır." },
+      { id: "n5", x: 1163, y: 1728, scale: 1.55, activeNode: "node-5", activeMicro: null,
+        title: "05. Önleyici Hizmetler & Yasal Çerçeve (DTK)",
+        note: "Okul Devamsızlığını Önleme, Bağımlılıkla Mücadele Psikoeğitim Programları ve Danışmanlık Tedbir Kararları (DTK) ile sahadaki riskli durumlara standart ve yasal dayanaklı çözümler sunar." },
+      { id: "n5a", x: 1163, y: 1844, scale: 4.5, activeNode: "node-5", activeMicro: "micro-5a",
+        title: "Derin Bakış: DTK Modülleri & Mevzuat",
+        note: "Güncel Danışmanlık Tedbiri Uygulamaları El Kitabı, tematik oturum modülleri ve yasal düzenlemeler tek ekranda toplanarak rehber öğretmenlerin mevzuat ve uygulama yükünü hafifletir." },
+      { id: "macro-end", x: 2000, y: 1960, scale: 0.36, activeNode: null, activeMicro: null,
+        title: "Özet & Hızlı Erişim",
+        note: "Tüm 395 kaynağa anında arama ve filtreleme ile ulaşmak için sol üstteki '395 Kaynaklık Web Rehberi' butonunu kullanabilirsiniz. İstediğiniz küreye tıklayarak yeniden yakınlaşabilirsiniz." }
+    ];
+
+    let currentStop = 0;
+    const world = document.getElementById("world");
+    const dotsEl = document.getElementById("dots");
+    const noteBadge = document.getElementById("noteBadge");
+    const noteTitle = document.getElementById("noteTitle");
+    const noteBody = document.getElementById("noteBody");
+    const notesPanel = document.getElementById("notesPanel");
+
+    function getResponsiveFactor() {
+      const minDim = Math.min(window.innerWidth, window.innerHeight);
+      return Math.max(0.55, Math.min(1.15, minDim / 920));
+    }
+
+    function applyCamera(stop) {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const effScale = stop.scale * getResponsiveFactor();
+      const tx = vw / 2 - stop.x * effScale;
+      const ty = vh / 2 - stop.y * effScale;
+      world.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${effScale})`;
+
+      document.querySelectorAll(".orbit-node").forEach(el => el.classList.remove("is-active", "is-deep"));
+      document.querySelectorAll(".micro-node").forEach(el => el.classList.remove("is-active"));
+
+      if (stop.activeNode) {
+        const nodeEl = document.getElementById(stop.activeNode);
+        if (nodeEl) {
+          nodeEl.classList.add("is-active");
+          if (stop.activeMicro) {
+            nodeEl.classList.add("is-deep");
+            const microEl = document.getElementById(stop.activeMicro);
+            if (microEl) microEl.classList.add("is-active");
+          }
+        }
+      }
+
+      noteBadge.textContent = `Durak ${currentStop + 1} / ${STOPS.length}`;
+      noteTitle.textContent = stop.title;
+      noteBody.textContent = stop.note;
+      renderDots();
+    }
+
+    function renderDots() {
+      dotsEl.innerHTML = STOPS.map((s, i) => {
+        const isDeep = Boolean(s.activeMicro);
+        const active = i === currentStop;
+        const w = active ? "24px" : (isDeep ? "6px" : "10px");
+        const h = active ? "10px" : (isDeep ? "6px" : "10px");
+        const bg = active ? "#2DD4BF" : (isDeep ? "rgba(251,191,36,0.65)" : "rgba(148,163,184,0.65)");
+        return `<button onclick="goToStop(${i})" title="${s.title}" class="dot-btn" style="width:${w}; height:${h}; background:${bg};"></button>`;
+      }).join("");
+    }
+
+    function goToStop(idx) {
+      currentStop = Math.max(0, Math.min(STOPS.length - 1, idx));
+      applyCamera(STOPS[currentStop]);
+    }
+
+    document.getElementById("btnNext").addEventListener("click", () => goToStop((currentStop + 1) % STOPS.length));
+    document.getElementById("btnPrev").addEventListener("click", () => goToStop((currentStop - 1 + STOPS.length) % STOPS.length));
+    document.getElementById("btnHome").addEventListener("click", () => goToStop(0));
+
+    let notesOpen = true;
+    function toggleNotes(force) {
+      notesOpen = typeof force === "boolean" ? force : !notesOpen;
+      notesPanel.style.opacity = notesOpen ? "1" : "0";
+      notesPanel.style.pointerEvents = notesOpen ? "auto" : "none";
+      notesPanel.style.transform = notesOpen ? "translateY(0)" : "translateY(-8px)";
+    }
+    document.getElementById("btnNotes").addEventListener("click", () => toggleNotes());
+    document.getElementById("closeNotes").addEventListener("click", () => toggleNotes(false));
+
+    window.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); goToStop(Math.min(STOPS.length - 1, currentStop + 1)); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); goToStop(Math.max(0, currentStop - 1)); }
+      else if (e.key === "Escape") { e.preventDefault(); goToStop(0); }
+    });
+    window.addEventListener("resize", () => applyCamera(STOPS[currentStop]));
+
+    goToStop(0);
+  </script>
+</body>
+</html>
